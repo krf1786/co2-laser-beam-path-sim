@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CO2 Laser Beam Path Simulator — Epilog Fusion Pro (4-mirror)</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2b3140;
+    --txt:#e6edf3; --muted:#8b97a7; --accent:#ff5a3c; --accent2:#39d3ff;
+    --good:#3fb950; --warn:#f0b429; --bad:#f85149;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  #app{display:flex;height:100vh;width:100vw;overflow:hidden}
+  #view{flex:1;position:relative;min-width:0}
+  canvas{display:block}
+  #hud{position:absolute;top:12px;left:12px;font-size:12px;color:var(--muted);
+    background:rgba(13,17,23,.6);padding:8px 10px;border-radius:8px;line-height:1.5;
+    pointer-events:none;border:1px solid var(--line)}
+  #hud b{color:var(--txt)}
+  #side{width:368px;background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;overflow-y:auto}
+  .sec{padding:14px 16px;border-bottom:1px solid var(--line)}
+  .sec h2{margin:0 0 4px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent2)}
+  .sec p.desc{margin:0 0 10px;font-size:12px;color:var(--muted);line-height:1.5}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0}
+  .row label{font-size:12.5px;color:var(--txt);flex:1}
+  .row .val{font-variant-numeric:tabular-nums;font-size:12px;color:var(--accent2);min-width:64px;text-align:right}
+  input[type=range]{width:150px;accent-color:var(--accent)}
+  .toggle{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:7px;padding:7px 11px;font-size:12.5px;cursor:pointer}
+  button:hover{border-color:var(--accent2)}
+  button.active{background:var(--accent);border-color:var(--accent);color:#1a0d09;font-weight:600}
+  /* mode tabs */
+  #modebar{display:flex;padding:10px 12px;gap:8px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  #modebar button{flex:1}
+  #modebar button.active{background:var(--accent2);border-color:var(--accent2);color:#04161c;font-weight:700}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+  .metric .k{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .metric .v{font-size:18px;font-variant-numeric:tabular-nums;margin-top:2px}
+  .metric .u{font-size:11px;color:var(--muted)}
+  .status{font-size:12.5px;padding:8px 10px;border-radius:7px;margin-top:8px}
+  .status.good{background:rgba(63,185,80,.12);color:var(--good);border:1px solid rgba(63,185,80,.3)}
+  .status.warn{background:rgba(240,180,41,.12);color:var(--warn);border:1px solid rgba(240,180,41,.35)}
+  .status.bad{background:rgba(248,81,73,.12);color:var(--bad);border:1px solid rgba(248,81,73,.35)}
+  #footprint{display:block;margin:6px auto 0;background:#070a0f;border:1px solid var(--line);border-radius:8px}
+  .fp-cap{text-align:center;font-size:11px;color:var(--muted);margin-top:4px}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--muted);margin-top:6px}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .small{font-size:11px;color:var(--muted);line-height:1.5;margin-top:8px}
+  .corner-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .corner-btns button{flex:1;min-width:70px;font-size:11.5px;padding:6px 4px}
+  /* mirror tilt block */
+  .mblock{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin:8px 0}
+  .mblock .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+  .mblock .mh b{font-size:12.5px;color:var(--accent)}
+  .mblock .mh .lev{font-size:10.5px;color:var(--muted)}
+  .knob{display:flex;align-items:center;gap:8px;margin:5px 0}
+  .knob span.kl{font-size:11px;color:var(--muted);width:64px}
+  .thumb{font-size:10.5px;color:var(--muted);margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);line-height:1.45}
+  .thumb b{color:#9aa6b6}
+  .knob input[type=range]{flex:1;width:auto}
+  .knob span.kv{font-size:11px;font-variant-numeric:tabular-nums;color:var(--accent2);width:62px;text-align:right}
+  .walkbar{height:6px;background:#0a0e14;border-radius:4px;margin-top:6px;overflow:hidden;position:relative}
+  .walkbar i{position:absolute;left:0;top:0;bottom:0;background:var(--good);border-radius:4px}
+  .walkrow{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;margin-top:6px}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .mtile{position:relative;background:#070a0f;border:1px solid var(--line);border-radius:8px;padding:2px}
+  .mtile canvas{display:block;width:100%}
+  .mtile .tl{position:absolute;top:5px;left:7px;font-size:11px;font-weight:700;color:var(--accent)}
+  .mtile.tut-watch{outline:2px solid var(--accent2);outline-offset:1px}
+  .mblock.tut-active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,90,60,.35)}
+  /* walk-the-beam tutorial card */
+  #tutcard{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;width:440px;max-width:92%;
+    background:rgba(20,26,34,.97);border:1px solid var(--accent2);border-radius:12px;padding:14px 16px;
+    box-shadow:0 12px 44px rgba(0,0,0,.55);font-size:13px;z-index:20}
+  #tutcard.hidden{display:none}
+  .tc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+  .tc-head span{font-weight:700;color:var(--accent2);font-size:13px}
+  .tc-head button{padding:1px 8px;font-size:13px}
+  .tc-instr{font-size:12.5px;color:var(--txt);line-height:1.55;margin-bottom:11px}
+  .tc-instr b{color:var(--accent)}
+  .tc-jogs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .tc-jogs button{flex:1;min-width:120px}
+  .tc-status{display:flex;flex-direction:column;gap:5px;margin-bottom:11px}
+  .tc-line{display:flex;justify-content:space-between;font-size:12px;padding:5px 9px;border-radius:6px;
+    background:var(--panel2);font-variant-numeric:tabular-nums}
+  .tc-line.ok{color:var(--good);background:rgba(63,185,80,.12)}
+  .tc-line.bad{color:var(--warn);background:rgba(240,180,41,.10)}
+  .tc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .tc-foot .prog{font-size:11px;color:var(--muted)}
+  #tc-next:disabled{opacity:.45;cursor:default}
+  /* mode visibility */
+  body[data-mode="optics"] .only-align{display:none}
+  body[data-mode="align"] .only-optics{display:none}
+</style>
+</head>
+<body data-mode="optics">
+<div id="app">
+  <div id="view">
+    <div id="hud">
+      Drag to orbit · scroll to zoom · right-drag to pan<br>
+      <b id="hud-pos">head —</b>
+    </div>
+    <div id="tutcard" class="hidden">
+      <div class="tc-head"><span id="tc-title">…</span><button id="tc-exit">✕</button></div>
+      <div id="tc-instr" class="tc-instr">…</div>
+      <div id="tc-jogs" class="tc-jogs"></div>
+      <div id="tc-status" class="tc-status"></div>
+      <div class="tc-foot"><span class="prog" id="tc-prog"></span><button id="tc-next" disabled>Next ▶</button></div>
+    </div>
+  </div>
+  <div id="side">
+    <div id="modebar">
+      <button id="mode-optics" class="active">Optics mode</button>
+      <button id="mode-align">Alignment mode</button>
+    </div>
+
+    <!-- shared head position -->
+    <div class="sec">
+      <h2>Head position</h2>
+      <p class="desc">Move the cutting head around the bed. Buttons jump to each corner by position; the live path length in the HUD tells you which is the short (near) and long (far) path — that swaps when you flip the tube. The longest path = the corner diagonally opposite the mirror column.</p>
+      <div class="row"><label>X (left ↔ right)</label><input id="sx" type="range" min="0" max="1" step="0.001" value="0.5"><span class="val" id="sxv"></span></div>
+      <div class="row"><label>Y (back ↔ front)</label><input id="sy" type="range" min="0" max="1" step="0.001" value="0.5"><span class="val" id="syv"></span></div>
+      <div class="corner-btns">
+        <button data-x="0" data-y="0">Back-L</button>
+        <button data-x="1" data-y="0">Back-R</button>
+        <button data-x="0" data-y="1">Front-L</button>
+        <button data-x="1" data-y="1">Front-R</button>
+      </div>
+      <div class="toggle" style="margin-top:10px">
+        <button id="animBtn">▶ Animate cut path</button>
+        <button id="beamWidthBtn" class="active">Show beam width</button>
+      </div>
+      <div class="toggle" style="margin-top:8px">
+        <button id="tubeSideBtn" style="flex:1"></button>
+      </div>
+      <p class="small">Rotates the tube 180°. On your Fusion Pro the tube sits at the back and fires to the operator's left, so M1/M2 and the gantry rail live on that side. Use the <b>FRONT</b> marker in the scene to orient yourself, and flip if the view is mirrored from your machine.</p>
+    </div>
+
+    <!-- ===== OPTICS readouts ===== -->
+    <div class="sec only-optics">
+      <h2>What reaches the last mirror (M4)</h2>
+      <div class="metrics">
+        <div class="metric"><div class="k">Total path length</div><div class="v" id="m-path">—</div><div class="u">mm, tube → material</div></div>
+        <div class="metric"><div class="k">Beam Ø at M4</div><div class="v" id="m-dia">—</div><div class="u">mm (1/e²)</div></div>
+        <div class="metric"><div class="k">Focused spot Ø</div><div class="v" id="m-spot">—</div><div class="u">µm at material</div></div>
+        <div class="metric"><div class="k">Power delivered</div><div class="v" id="m-pow">—</div><div class="u">% of tube</div></div>
+      </div>
+      <div id="status" class="status good">—</div>
+    </div>
+
+    <!-- ===== ALIGNMENT readouts ===== -->
+    <div class="sec only-align">
+      <h2>Effect at end of path</h2>
+      <p class="desc">Beam landing on the material vs. where it should be. Zero tilt = dead center. The further the head, the more a small tilt is amplified.</p>
+      <div class="metrics">
+        <div class="metric"><div class="k">Landing offset</div><div class="v" id="a-off">—</div><div class="u">mm from target</div></div>
+        <div class="metric"><div class="k">Worst walk-off</div><div class="v" id="a-walk">—</div><div class="u">on a mirror</div></div>
+      </div>
+      <div id="a-status" class="status good">—</div>
+    </div>
+
+    <!-- shared footprint / target canvas -->
+    <div class="sec">
+      <h2 class="only-optics">Beam footprint on M4</h2>
+      <h2 class="only-align">Landing target (on material)</h2>
+      <canvas id="footprint" width="304" height="200"></canvas>
+      <div class="fp-cap only-optics">Beam vs M4 aperture — true scale</div>
+      <div class="fp-cap only-align">Crosshair = intended · dot = actual beam</div>
+      <div class="legend only-optics">
+        <span><span class="dot" style="background:#ff5a3c"></span>beam (1/e²)</span>
+        <span><span class="dot" style="background:#39d3ff"></span>mirror aperture</span>
+        <span><span class="dot" style="background:#f0b429"></span>clipped energy</span>
+      </div>
+      <div class="legend only-align">
+        <span><span class="dot" style="background:#39d3ff"></span>intended center</span>
+        <span><span class="dot" style="background:#ff5a3c"></span>actual landing</span>
+      </div>
+    </div>
+
+    <!-- ===== per-mirror targets (alignment) ===== -->
+    <div class="sec only-align">
+      <h2>Beam on each mirror</h2>
+      <p class="desc">Where the beam strikes each mirror face (orange) vs its center (crosshair) — the cyan ring is the mirror's clear aperture. M1 is skipped: it's the first mirror after the fixed tube, so the beam always hits it dead-center no matter what you adjust. Its slot shows the <b>material landing</b> (end of path) instead — crosshair = intended, dot = where the beam actually lands.</p>
+      <div class="mgrid">
+        <div class="mtile"><canvas id="tgt0" width="156" height="124"></canvas><div class="tl" style="color:#39d3ff">Material</div></div>
+        <div class="mtile"><canvas id="tgt1" width="156" height="124"></canvas><div class="tl">M2</div></div>
+        <div class="mtile"><canvas id="tgt2" width="156" height="124"></canvas><div class="tl">M3</div></div>
+        <div class="mtile"><canvas id="tgt3" width="156" height="124"></canvas><div class="tl">M4</div></div>
+      </div>
+    </div>
+
+    <!-- ===== ALIGNMENT controls ===== -->
+    <div class="sec only-align">
+      <h2>Mirror adjustment knobs</h2>
+      <button id="startTut" style="width:100%;margin-bottom:10px;background:var(--accent2);border-color:var(--accent2);color:#04161c;font-weight:700">▶ Start "walk the beam" tutorial</button>
+      <div id="mirrorControls"></div>
+      <button id="resetAlign" style="width:100%;margin-top:8px">Reset all mirrors to 0</button>
+      <button id="ghostBtn" class="active" style="width:100%;margin-top:8px">Show ideal (ghost) path</button>
+    </div>
+
+    <!-- ===== Beam through material (post-lens) ===== -->
+    <div class="sec only-optics">
+      <h2>Beam through the material</h2>
+      <p class="desc">After the lens the beam converges to a waist (the focus), the rays cross, then it diverges again — an hourglass. The lens sets how tight that waist is and how deep the focus reaches: a short lens (1.5″) gives a tiny, intense spot but shallow focus; a long lens (4″) gives a bigger spot but reaches through thick stock.</p>
+      <div class="row" style="align-items:flex-start"><label>Lens</label>
+        <div class="corner-btns" style="flex:0 0 auto;max-width:178px;margin-top:0">
+          <button class="lensb" data-f="38.1">1.5″</button>
+          <button class="lensb active" data-f="50.8">2.0″</button>
+          <button class="lensb" data-f="63.5">2.5″</button>
+          <button class="lensb" data-f="101.6">4.0″</button>
+        </div></div>
+      <div class="row"><label>Material thickness</label><input id="mt" type="range" min="0.5" max="25" step="0.5" value="6"><span class="val" id="mtv"></span></div>
+      <div class="row"><label>Focus depth (below surface)</label><input id="fo" type="range" min="-6" max="20" step="0.5" value="0"><span class="val" id="fov"></span></div>
+      <canvas id="sideview" width="304" height="220"></canvas>
+      <div class="fp-cap">Side view · yellow band = focus (max power density)</div>
+      <div class="metrics" style="margin-top:8px">
+        <div class="metric"><div class="k">Spot at top</div><div class="v" id="m-top">—</div><div class="u">µm Ø</div></div>
+        <div class="metric"><div class="k">Spot at bottom</div><div class="v" id="m-bot">—</div><div class="u">µm Ø · taper</div></div>
+        <div class="metric"><div class="k">Depth of focus</div><div class="v" id="m-dof">—</div><div class="u">mm (2·z_R)</div></div>
+        <div class="metric"><div class="k">Peak density</div><div class="v" id="m-dens">—</div><div class="u">kW/mm² at waist</div></div>
+        <div class="metric"><div class="k">Focus drift</div><div class="v" id="m-shift">—</div><div class="u">mm vs bed center</div></div>
+        <div class="metric"><div class="k">Actual focus</div><div class="v" id="m-act">—</div><div class="u">mm depth (incl. drift)</div></div>
+      </div>
+      <p class="small">"Set focus" is what you dial in (cyan dashed line). "Actual focus" is where the waist really lands once beam-path drift is included — move the head and watch it separate from the dialed-in value.</p>
+    </div>
+
+    <!-- ===== OPTICS controls ===== -->
+    <div class="sec only-optics">
+      <h2>Optics &amp; beam</h2>
+      <p class="desc">Full optical model: Gaussian divergence along the real path, aperture clipping at every mirror, then the focusing lens below M4.</p>
+      <div class="row"><label>Tube power</label><input id="pw" type="range" min="10" max="120" step="1" value="50"><span class="val" id="pwv"></span></div>
+      <div class="row"><label>Beam Ø at tube</label><input id="d0" type="range" min="1.5" max="6" step="0.1" value="3"><span class="val" id="d0v"></span></div>
+      <div class="row"><label>Full divergence</label><input id="dv" type="range" min="1" max="12" step="0.1" value="2.5"><span class="val" id="dvv"></span></div>
+      <div class="row"><label>Mirror aperture Ø</label><input id="ap" type="range" min="8" max="30" step="0.5" value="19"><span class="val" id="apv"></span></div>
+      <div class="row"><label>Lens focal length</label><input id="fl" type="range" min="25.4" max="101.6" step="0.1" value="50.8"><span class="val" id="flv"></span></div>
+      <div class="row"><label>Beam quality M²</label><input id="m2" type="range" min="1" max="1.4" step="0.01" value="1.1"><span class="val" id="m2v"></span></div>
+      <p class="small">Beam color is visualization only — a 10.6 µm CO₂ beam is invisible IR. Divergence and beam width are scaled up in 3D so the effect is visible; readout numbers are true scale.</p>
+    </div>
+
+    <!-- path explainer -->
+    <div class="sec">
+      <h2>The 4-mirror path</h2>
+      <p class="desc" style="margin-bottom:0">
+        <b style="color:#ffd24a">Tube</b> (bottom) fires horizontally →
+        <b style="color:#ff5a3c">M1</b> folds it up →
+        <b style="color:#ff5a3c">M2</b> turns it along the Y rail →
+        <b style="color:#ff5a3c">M3</b> (Y-gantry) turns it along the X rail →
+        <b style="color:#ff5a3c">M4</b> (head) sends it down through the lens to the material.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ---------- Machine geometry (mm) — Epilog Fusion Pro 48: 48" x 36" work area ----------
+const BED_X=1219, BED_Z=914, RAIL_H=150, TUBE_Y=-90;  // X = 48" wide, Z = 36" deep
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+// Tube orientation. flip=true => tube on +X side firing toward -X (operator's LEFT),
+// mirror column M1/M2 + Y-rail + gantry mirror M3 on the -X (x=0) side.
+let flip=true;
+function geom(){
+  const colX  = flip ? 0     : BED_X;  // fixed column (M1,M2,M3 rail) side
+  const tubeX = flip ? BED_X : 0;       // tube origin side
+  const fireDir = flip ? -1 : 1;        // tube fires toward colX (in X)
+  return {colX,tubeX,fireDir,tubeOrigin:V3(tubeX,TUBE_Y,0)};
+}
+// nominal normals derived from intended fold directions (depend on fire direction)
+function nominalNormals(fd){
+  return [
+    V3(0, 1,0).sub(V3(fd,0,0)).normalize(),  // M1: in (fd,0,0) -> up
+    V3(0, 0,1).sub(V3(0,1,0)).normalize(),   // M2: up -> +Z (toward gantry)
+    V3(-fd,0,0).sub(V3(0,0,1)).normalize(),  // M3: +Z -> toward head
+    V3(0,-1,0).sub(V3(-fd,0,0)).normalize(), // M4: toward head -> down
+  ];
+}
+
+// ---------- Three.js setup ----------
+const view=document.getElementById('view');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d1117);
+scene.fog=new THREE.Fog(0x0d1117,2600,5800);
+const camera=new THREE.PerspectiveCamera(45, view.clientWidth/view.clientHeight, 1, 9000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(view.clientWidth,view.clientHeight);
+view.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff,0.55));
+const key=new THREE.DirectionalLight(0xffffff,0.8); key.position.set(600,900,700); scene.add(key);
+const fill=new THREE.DirectionalLight(0x88aaff,0.3); fill.position.set(-500,400,-300); scene.add(fill);
+const CENTER=V3(BED_X/2,RAIL_H/2,BED_Z/2);
+
+// orbit controls
+const cam={theta:0.85,phi:1.02,r:2150,target:CENTER.clone()}; // view from the FRONT
+function applyCam(){
+  const s=Math.sin(cam.phi)*cam.r,x=Math.cos(cam.theta)*s,z=Math.sin(cam.theta)*s,y=Math.cos(cam.phi)*cam.r;
+  camera.position.set(cam.target.x+x,cam.target.y+y,cam.target.z+z); camera.lookAt(cam.target);
+}
+let drag=null;
+renderer.domElement.addEventListener('mousedown',e=>{drag={x:e.clientX,y:e.clientY,b:e.button};});
+window.addEventListener('mouseup',()=>drag=null);
+window.addEventListener('mousemove',e=>{
+  if(!drag)return; const dx=e.clientX-drag.x,dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
+  if(drag.b===2){const p=cam.r*0.0011;
+    const right=new THREE.Vector3().subVectors(camera.position,cam.target).cross(camera.up).normalize();
+    cam.target.addScaledVector(right,-dx*p).addScaledVector(camera.up.clone(),dy*p);
+  }else{cam.theta+=dx*0.008; cam.phi=Math.max(0.15,Math.min(Math.PI-0.15,cam.phi-dy*0.008));}
+  applyCam();
+});
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();
+  cam.r=Math.max(500,Math.min(7000,cam.r*(1+Math.sign(e.deltaY)*0.08))); applyCam();},{passive:false});
+
+// ---------- static geometry ----------
+const bed=new THREE.Mesh(new THREE.BoxGeometry(BED_X,8,BED_Z),
+  new THREE.MeshStandardMaterial({color:0x2a3140,roughness:.9,metalness:.1}));
+bed.position.set(BED_X/2,-4,BED_Z/2); scene.add(bed);
+const grid=new THREE.GridHelper(Math.max(BED_X,BED_Z),20,0x39506b,0x232c3a);
+grid.position.set(BED_X/2,1,BED_Z/2); grid.material.opacity=.5; grid.material.transparent=true; scene.add(grid);
+function post(x,z){const g=new THREE.Mesh(new THREE.CylinderGeometry(6,6,RAIL_H+8,12),
+  new THREE.MeshStandardMaterial({color:0x3a4254,roughness:.6,metalness:.5}));
+  g.position.set(x,RAIL_H/2,z); scene.add(g);}
+post(0,0);post(BED_X,0);post(0,BED_Z);post(BED_X,BED_Z);
+const railMat=new THREE.MeshStandardMaterial({color:0x6b7485,roughness:.5,metalness:.6,transparent:true,opacity:0.30,depthWrite:false});
+const backRail=new THREE.Mesh(new THREE.BoxGeometry(14,14,BED_Z),railMat);
+backRail.position.set(BED_X,RAIL_H,BED_Z/2); scene.add(backRail);
+const bridge=new THREE.Mesh(new THREE.BoxGeometry(BED_X,12,18),railMat); scene.add(bridge);
+const tube=new THREE.Mesh(new THREE.CylinderGeometry(26,26,BED_X*0.92,20),
+  new THREE.MeshStandardMaterial({color:0x6b7384,roughness:.4,metalness:.7,transparent:true,opacity:0.30,depthWrite:false}));
+tube.rotation.z=Math.PI/2; tube.position.set(BED_X/2,TUBE_Y,0); scene.add(tube);
+function mirror(){const m=new THREE.Mesh(new THREE.CylinderGeometry(14,14,3,24),
+  new THREE.MeshStandardMaterial({color:0xdfe7f0,roughness:.08,metalness:1,emissive:0x223040,emissiveIntensity:.4}));
+  scene.add(m); return m;}
+const m1=mirror(),m2=mirror(),m3=mirror(),m4=mirror();
+m1.position.set(BED_X,TUBE_Y,0); m1.rotation.z=Math.PI/4;
+m2.position.set(BED_X,RAIL_H,0); m2.rotation.x=Math.PI/4;
+const lensHousing=new THREE.Mesh(new THREE.CylinderGeometry(13,9,46,20),
+  new THREE.MeshStandardMaterial({color:0x9097a6,roughness:.35,metalness:.8})); scene.add(lensHousing);
+const nozzle=new THREE.Mesh(new THREE.ConeGeometry(8,16,20),
+  new THREE.MeshStandardMaterial({color:0x6b7384,roughness:.4,metalness:.7})); scene.add(nozzle);
+
+// labels
+function makeLabel(text,color){const c=document.createElement('canvas');c.width=160;c.height=64;
+  const x=c.getContext('2d');x.font='bold 34px -apple-system,Arial';x.textAlign='center';x.textBaseline='middle';
+  x.fillStyle=color;x.fillText(text,80,32);const t=new THREE.CanvasTexture(c);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));
+  s.scale.set(80,32,1);scene.add(s);return s;}
+const lblTube=makeLabel('Tube','#ffd24a'),lblM1=makeLabel('M1','#ff8a6c'),lblM2=makeLabel('M2','#ff8a6c'),
+  lblM3=makeLabel('M3','#ff8a6c'),lblM4=makeLabel('M4','#ff8a6c'),lblLens=makeLabel('lens','#39d3ff');
+const lblFront=makeLabel('FRONT','#5a6b82'); lblFront.position.set(BED_X/2,-46,BED_Z+72); lblFront.scale.set(120,48,1);
+const lblBack=makeLabel('BACK (tube)','#46506a'); lblBack.position.set(BED_X/2,-46,-72); lblBack.scale.set(150,44,1);
+
+// ---------- beam meshes ----------
+const beamMat=new THREE.MeshBasicMaterial({color:0xff5a3c,transparent:true,opacity:.92});
+const glowMat=new THREE.MeshBasicMaterial({color:0xff7a4c,transparent:true,opacity:.18});
+const ghostMat=new THREE.MeshBasicMaterial({color:0x39d3ff,transparent:true,opacity:.35});
+const beamGroup=new THREE.Group(); scene.add(beamGroup);
+const ghostGroup=new THREE.Group(); scene.add(ghostGroup);
+const focusGroup=new THREE.Group(); scene.add(focusGroup);
+// material slab (workpiece) + waist marker
+const slab=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),
+  new THREE.MeshStandardMaterial({color:0x3b5bdb,transparent:true,opacity:0.16,roughness:.6,depthWrite:false}));
+scene.add(slab);
+const waistDot=new THREE.Mesh(new THREE.SphereGeometry(1,16,16),
+  new THREE.MeshBasicMaterial({color:0xffe6a0})); scene.add(waistDot);
+const VIS_EXAG=2.5; let showBeamWidth=true, showGhost=true;
+function segMesh(a,b,rA,rB,mat){
+  const dir=new THREE.Vector3().subVectors(b,a); const len=dir.length();
+  if(len<1e-6) return null;
+  const g=new THREE.CylinderGeometry(Math.max(rB,.3),Math.max(rA,.3),len,16,1,true);
+  const m=new THREE.Mesh(g,mat);
+  m.position.copy(a).addScaledVector(dir,.5);
+  m.quaternion.setFromUnitVectors(V3(0,1,0),dir.clone().normalize());
+  return m;
+}
+function buildBeam(group,points,radiiMm,mat,glow){
+  group.clear();
+  for(let i=0;i<points.length-1;i++){
+    let rA=radiiMm?radiiMm[i]:1.2, rB=radiiMm?radiiMm[i+1]:1.2;
+    if(showBeamWidth&&radiiMm){rA*=VIS_EXAG;rB*=VIS_EXAG;}else{rA=rB=1.3;}
+    const s=segMesh(points[i],points[i+1],rA,rB,mat); if(s)group.add(s);
+    if(glow){const g=segMesh(points[i],points[i+1],rA+3,rB+3,glowMat); if(g)group.add(g);}
+  }
+}
+
+// post-lens hourglass: same Gaussian waist describes the whole cone from M4 down
+function buildFocus(cx,cz,op){
+  focusGroup.clear();
+  const yWaist=-op.foff;                 // foff = depth below surface (y=0)
+  const yTop=RAIL_H, yBot=-(Math.max(op.thick,op.foff)+10);
+  const N=46; let prev=null;
+  for(let i=0;i<=N;i++){
+    const y=yTop+(yBot-yTop)*i/N;
+    const dz=Math.abs(y-yWaist);
+    let r=op.w0*Math.sqrt(1+(dz/op.zR)*(dz/op.zR));
+    r=(showBeamWidth? r*VIS_EXAG : 1.0); r=Math.max(0.3,Math.min(r,12));
+    const pt=V3(cx,y,cz);
+    if(prev){const s=segMesh(prev.pt,pt,prev.r,r,beamMat); if(s)focusGroup.add(s);}
+    prev={pt,r};
+  }
+  waistDot.position.set(cx,yWaist,cz);
+  const ws=Math.max(op.w0*VIS_EXAG,1.2); waistDot.scale.set(ws,ws,ws);
+}
+
+// ---------- ray-trace ----------
+function reflect(d,n){return d.clone().addScaledVector(n,-2*d.dot(n));}
+// tilts: array of [a,b] radians for M1..M4
+function trace(headX,headZ,tilts){
+  const g=geom();
+  const centers=[V3(g.colX,TUBE_Y,0),V3(g.colX,RAIL_H,0),V3(g.colX,RAIL_H,headZ),V3(headX,RAIL_H,headZ)];
+  // build actual normals + keep each mirror's in-plane basis (u,v) for 2D offsets
+  const bases=[];
+  const normals=nominalNormals(g.fireDir).map((n,i)=>{
+    let up=V3(0,1,0); if(Math.abs(n.dot(up))>0.95) up=V3(1,0,0);
+    const u=new THREE.Vector3().crossVectors(n,up).normalize();
+    const v=new THREE.Vector3().crossVectors(n,u).normalize();
+    bases.push([u,v]);
+    const [a,b]=tilts[i];
+    return n.clone().addScaledVector(u,a).addScaledVector(v,b).normalize();
+  });
+  let o=g.tubeOrigin.clone(), d=V3(g.fireDir,0,0);
+  const hits=[g.tubeOrigin.clone()], walk=[], walkUV=[]; let missIdx=-1;
+  for(let i=0;i<4;i++){
+    const P=centers[i], n=normals[i];
+    const denom=d.dot(n);
+    let h;
+    if(Math.abs(denom)<1e-6){h=P.clone(); missIdx=i;}
+    else{const t=P.clone().sub(o).dot(n)/denom; h=o.clone().addScaledVector(d,t);}
+    hits.push(h);
+    const off=h.clone().sub(P);
+    walk.push(off.length());
+    walkUV.push([off.dot(bases[i][0]), off.dot(bases[i][1])]);
+    d=reflect(d,n); o=h.clone();
+  }
+  // to material plane y=0
+  let land;
+  if(Math.abs(d.y)<1e-6){land=o.clone(); land.y=0;}
+  else{const t=(0-o.y)/d.y; land=o.clone().addScaledVector(d,t);}
+  hits.push(land);
+  return {hits,walk,walkUV,land,intended:V3(headX,0,headZ),centers,lensPt:hits[4].clone().add(V3(0,-48,0))};
+}
+
+// ---------- optics on a traced path ----------
+const LAMBDA=10.6e-3;
+function optics(hits){
+  const d0=parseFloat(d0El.value), divFull=parseFloat(dvEl.value)/1000;
+  const apR=parseFloat(apEl.value)/2, f=parseFloat(flEl.value), M2v=parseFloat(m2El.value), P=parseFloat(pwEl.value);
+  const cum=[0]; for(let i=1;i<hits.length;i++) cum.push(cum[i-1]+hits[i].distanceTo(hits[i-1]));
+  const diaAt=d=>d0+divFull*d;
+  const radii=cum.map(d=>diaAt(d)/2);
+  const transmit=dia=>{const w=dia/2; return 1-Math.exp(-2*apR*apR/(w*w));};
+  let T=1; for(let i=1;i<=4;i++) T*=transmit(diaAt(cum[i]));
+  const diaM4=diaAt(cum[4]);
+  const spotUm=(4*LAMBDA*f*M2v/(Math.PI*diaM4))*1000;
+  const clipM4=1-transmit(diaM4);
+  // --- post-lens Gaussian focusing ---
+  const thick=parseFloat(mtEl.value), foffNom=parseFloat(foEl.value);
+  const w0=2*LAMBDA*f*M2v/(Math.PI*diaM4);     // waist radius (mm); spot Ø = 2*w0 = spotUm/1000
+  const zR=Math.PI*w0*w0/(M2v*LAMBDA);         // Rayleigh range (mm)
+  // focus shift: the incoming beam diverges from a virtual source a distance `so`
+  // behind the lens; the lens images that point to `si`. As the path lengthens
+  // corner-to-corner, so grows and si creeps toward f, so the waist drifts.
+  const L=cum[4];                               // tube -> lens (M4) distance
+  const half=divFull/2;
+  const so   = L    + (half>1e-9 ? d0/(2*half) : 1e12);
+  const si   = f*so/(so-f);
+  const Lref = BED_X + (RAIL_H-TUBE_Y) + BED_Z/2 + BED_X/2;   // bed-center calibration
+  const soRef= Lref + (half>1e-9 ? d0/(2*half) : 1e12);
+  const siRef= f*soRef/(soRef-f);
+  const focusShift = si - siRef;                // +deeper / -shallower vs bed center
+  const foff = foffNom + focusShift;            // actual waist depth below surface
+  const wAt=z=>w0*Math.sqrt(1+(z/zR)*(z/zR));
+  const wTop=wAt(foff), wBot=wAt(thick-foff);
+  const Pdel=P*T;
+  const densWaist=2*Pdel/(Math.PI*w0*w0);      // Gaussian peak intensity W/mm²
+  return {cum,radii,diaM4,spotUm,T,clipM4,apR,Pdel,
+          thick,foff,foffNom,focusShift,w0,zR,wTop,wBot,densWaist};
+}
+
+// ---------- UI ----------
+const sxEl=document.getElementById('sx'),syEl=document.getElementById('sy');
+const d0El=document.getElementById('d0'),dvEl=document.getElementById('dv'),apEl=document.getElementById('ap'),
+  flEl=document.getElementById('fl'),m2El=document.getElementById('m2'),pwEl=document.getElementById('pw');
+const mtEl=document.getElementById('mt'),foEl=document.getElementById('fo');
+const fp=document.getElementById('footprint'),fpx=fp.getContext('2d');
+const sv=document.getElementById('sideview'),svx=sv.getContext('2d');
+const mTargets=[0,1,2,3].map(i=>{const c=document.getElementById('tgt'+i);return{c,x:c.getContext('2d')};});
+const fmt=(n,d=0)=>n.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+
+// one mirror's face: aperture ring + center crosshair + actual beam spot
+function drawMirrorTarget(ctx,W,H,ox,oy,apR,beamR){
+  ctx.clearRect(0,0,W,H);
+  const cx=W/2,cy=H/2;
+  const off=Math.hypot(ox,oy), miss=off>apR;
+  const Rwin=Math.max(apR*1.35, off+beamR*0.8);
+  const px=(Math.min(W,H)*0.40)/Rwin;
+  // aperture ring
+  ctx.beginPath(); ctx.arc(cx,cy,apR*px,0,7);
+  ctx.strokeStyle=miss?'#f85149':'#39d3ff'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='rgba(57,211,255,0.05)'; ctx.fill();
+  // center crosshair
+  ctx.strokeStyle='rgba(57,211,255,0.6)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(cx-9,cy); ctx.lineTo(cx+9,cy);
+  ctx.moveTo(cx,cy-9); ctx.lineTo(cx,cy+9); ctx.stroke();
+  // beam spot
+  const bx=cx+ox*px, by=cy-oy*px, br=Math.max(beamR*px,2);
+  const g=ctx.createRadialGradient(bx,by,0,bx,by,br);
+  g.addColorStop(0,'rgba(255,215,130,0.95)'); g.addColorStop(.6,'rgba(255,90,60,0.85)'); g.addColorStop(1,'rgba(255,90,60,0.12)');
+  ctx.beginPath(); ctx.arc(bx,by,br,0,7); ctx.fillStyle=g; ctx.fill();
+  // offset readout / miss flag
+  ctx.font='10px Arial'; ctx.textAlign='right';
+  ctx.fillStyle=miss?'#f85149':'#8b97a7';
+  ctx.fillText(miss?'MISS '+fmt(off,1)+'mm':fmt(off,2)+' mm', W-6, H-6);
+}
+
+function drawSideView(op){
+  const W=sv.width,H=sv.height,cx=W/2,pad=16; svx.clearRect(0,0,W,H);
+  const yWaist=op.foff;
+  // window anchored to the MATERIAL (stable while dragging focus), extended only
+  // if the waist lands outside the slab so it never clips off-screen
+  const margin=Math.max(2.5, op.thick*0.45);
+  const dTop=Math.min(-margin, yWaist-margin), dBot=Math.max(op.thick+margin, yWaist+margin);
+  const span=dBot-dTop;
+  const yPx=d=>pad+(d-dTop)/span*(H-2*pad);
+  const wD=d=>op.w0*Math.sqrt(1+((d-yWaist)/op.zR)*((d-yWaist)/op.zR));
+  const N=120; let maxR=0; for(let i=0;i<=N;i++) maxR=Math.max(maxR,wD(dTop+span*i/N));
+  const pxR=(W*0.40)/maxR;
+  // material slab
+  const y0=yPx(0), y1=yPx(op.thick);
+  svx.fillStyle='rgba(59,91,219,0.16)'; svx.fillRect(8,y0,W-16,y1-y0);
+  svx.strokeStyle='#3b5bdb'; svx.lineWidth=1; svx.strokeRect(8,y0,W-16,y1-y0);
+  svx.fillStyle='#7d8aa6'; svx.font='10px Arial'; svx.textAlign='right';
+  svx.fillText('top',W-12,y0-3); svx.fillText('bottom',W-12,y1+11);
+  // hourglass envelope path
+  function envelope(){svx.beginPath();
+    for(let i=0;i<=N;i++){const d=dTop+span*i/N; svx.lineTo(cx+wD(d)*pxR,yPx(d));}
+    for(let i=N;i>=0;i--){const d=dTop+span*i/N; svx.lineTo(cx-wD(d)*pxR,yPx(d));}
+    svx.closePath();}
+  envelope(); svx.fillStyle='rgba(255,110,65,0.45)'; svx.fill();
+  // brighter glow concentrated at the waist (power density peak), clipped to beam
+  svx.save(); envelope(); svx.clip();
+  const yw=yPx(yWaist), rGlow=Math.abs(yPx(yWaist+2*op.zR)-yw);
+  const g=svx.createRadialGradient(cx,yw,0,cx,yw,Math.max(rGlow,8));
+  g.addColorStop(0,'rgba(255,240,190,0.95)'); g.addColorStop(1,'rgba(255,240,190,0)');
+  svx.fillStyle=g; svx.fillRect(0,0,W,H); svx.restore();
+  // centerline
+  svx.strokeStyle='rgba(255,210,120,0.4)'; svx.setLineDash([3,3]);
+  svx.beginPath(); svx.moveTo(cx,pad); svx.lineTo(cx,H-pad); svx.stroke(); svx.setLineDash([]);
+  // nominal (dialed-in) focus depth, for comparison with the drifted actual
+  if(Math.abs(op.foffNom-op.foff)>0.01){
+    const yn=Math.max(pad,Math.min(H-pad,yPx(op.foffNom)));
+    svx.strokeStyle='rgba(57,211,255,0.8)'; svx.setLineDash([4,3]); svx.lineWidth=1;
+    svx.beginPath(); svx.moveTo(10,yn); svx.lineTo(W-10,yn); svx.stroke(); svx.setLineDash([]);
+    svx.fillStyle='#39d3ff'; svx.textAlign='left'; svx.fillText('set focus',12,yn-3);
+  }
+  // waist marker line (actual)
+  svx.strokeStyle='#ffe08a'; svx.lineWidth=1.5;
+  svx.beginPath(); svx.moveTo(cx-op.w0*pxR-7,yw); svx.lineTo(cx+op.w0*pxR+7,yw); svx.stroke();
+  svx.fillStyle='#ffe08a'; svx.textAlign='left'; svx.fillText('actual focus',cx+op.w0*pxR+9,yw+3);
+  // kerf labels at surfaces
+  svx.fillStyle='#e6edf3'; svx.textAlign='left'; svx.font='10px Arial';
+  svx.fillText((op.wTop*2000).toFixed(0)+' µm', cx+op.wTop*pxR+5, y0+11);
+  svx.fillText((op.wBot*2000).toFixed(0)+' µm', cx+op.wBot*pxR+5, y1-4);
+}
+
+// mirror mounts: 3 Allen screws (triangle) + center thumbscrew per mirror.
+// screwState[i] = [top, lowL, lowR] turns; tiltState[i] = derived [a,b] tilt (rad).
+const tiltState=[[0,0],[0,0],[0,0],[0,0]];
+const screwState=[[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
+const LEVER_LABEL=['longest','long','short','shortest'];
+const SCREW_R=8, SCREW_DISP=0.04;                 // screw-circle radius (mm), travel per turn
+const KA=SCREW_DISP/(1.732*SCREW_R);              // (lowR-lowL) -> a
+const KB=SCREW_DISP/(1.5*SCREW_R);                // (top-(lowL+lowR)/2) -> b
+function recomputeTilt(i){
+  const [top,bl,br]=screwState[i];
+  tiltState[i][0]=(br-bl)*KA;
+  tiltState[i][1]=(top-(bl+br)/2)*KB;
+}
+function buildMirrorControls(){
+  const host=document.getElementById('mirrorControls'); host.innerHTML='';
+  for(let i=0;i<4;i++){
+    const div=document.createElement('div'); div.className='mblock';
+    div.innerHTML=
+      '<div class="mh"><b>M'+(i+1)+'</b><span class="lev">lever: '+LEVER_LABEL[i]+'</span></div>'+
+      screwRow(i,0,'▲ top')+screwRow(i,1,'◣ low-L')+screwRow(i,2,'◢ low-R');
+    host.appendChild(div);
+  }
+  host.querySelectorAll('input[type=range]').forEach(inp=>{
+    inp.addEventListener('input',()=>{
+      const i=+inp.dataset.m, k=+inp.dataset.k;
+      screwState[i][k]=parseFloat(inp.value);
+      recomputeTilt(i);
+      inp.parentElement.querySelector('.kv').textContent=(+inp.value).toFixed(2)+' turns';
+      update();
+    });
+  });
+}
+function screwRow(i,k,label){
+  return '<div class="knob"><span class="kl">'+label+'</span>'+
+    '<input type="range" data-m="'+i+'" data-k="'+k+'" min="-2" max="2" step="0.02" value="0">'+
+    '<span class="kv">0.00 turns</span></div>';
+}
+function syncScrewInputs(){
+  document.querySelectorAll('#mirrorControls input[type=range]').forEach(inp=>{
+    const i=+inp.dataset.m,k=+inp.dataset.k;
+    inp.value=screwState[i][k].toFixed(2);
+    inp.parentElement.querySelector('.kv').textContent=(+inp.value).toFixed(2)+' turns';
+  });
+}
+
+function drawFootprintOptics(diaM4,apDia,clip){
+  const W=fp.width,H=fp.height; fpx.clearRect(0,0,W,H);
+  const px=(Math.min(W,H)*0.62)/apDia, cx=W/2, cy=H/2;
+  fpx.beginPath();fpx.arc(cx,cy,apDia/2*px,0,7);fpx.strokeStyle='#39d3ff';fpx.lineWidth=2;fpx.stroke();
+  fpx.fillStyle='rgba(57,211,255,0.06)';fpx.fill();
+  const br=diaM4/2*px;
+  fpx.beginPath();fpx.arc(cx,cy,br,0,7);
+  const g=fpx.createRadialGradient(cx,cy,0,cx,cy,Math.max(br,1));
+  g.addColorStop(0,'rgba(255,210,120,.95)');g.addColorStop(.6,'rgba(255,90,60,.8)');g.addColorStop(1,'rgba(255,90,60,.15)');
+  fpx.fillStyle=g;fpx.fill();
+  if(clip>0.01){fpx.save();fpx.beginPath();fpx.arc(cx,cy,br,0,7);fpx.arc(cx,cy,apDia/2*px,0,7,true);
+    fpx.fillStyle='rgba(240,180,41,.35)';fpx.fill('evenodd');fpx.restore();}
+  fpx.fillStyle='#8b97a7';fpx.font='11px Arial';fpx.textAlign='left';
+  fpx.fillText('Ø '+fmt(diaM4,1)+' mm beam',8,H-8);
+  fpx.textAlign='right';fpx.fillText('aperture Ø '+fmt(apDia,0)+' mm',W-8,H-8);
+}
+function drawLanding(ctx,W,H,dx,dz){
+  ctx.clearRect(0,0,W,H);
+  const off=Math.hypot(dx,dz);
+  const R=Math.max(20,off*1.35); // half-window mm
+  const px=(Math.min(W,H)*0.42)/R, cx=W/2, cy=H/2;
+  // rings
+  ctx.strokeStyle='#1f2a3a';ctx.lineWidth=1;
+  [0.33,0.66,1].forEach(f=>{ctx.beginPath();ctx.arc(cx,cy,R*f*px,0,7);ctx.stroke();});
+  // crosshair (intended)
+  ctx.strokeStyle='#39d3ff';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(cx-12,cy);ctx.lineTo(cx+12,cy);ctx.moveTo(cx,cy-12);ctx.lineTo(cx,cy+12);ctx.stroke();
+  // actual landing dot (+dx right, +dz "up"=toward back)
+  const ax=cx+dx*px, ay=cy-(-dz)*px; // invert so +z(front) plots downward
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(ax,ay);ctx.strokeStyle='rgba(255,90,60,.5)';ctx.stroke();
+  ctx.beginPath();ctx.arc(ax,ay,5,0,7);
+  ctx.fillStyle='#ff5a3c';ctx.fill();
+  ctx.fillStyle='#8b97a7';ctx.font='10px Arial';ctx.textAlign='left';
+  ctx.fillText('±'+fmt(R,0)+' mm',7,H-7);
+  ctx.textAlign='right';ctx.fillText('off '+fmt(off,2),W-7,H-7);
+}
+
+let mode='optics';
+function update(){
+  const hx=parseFloat(sxEl.value),hy=parseFloat(syEl.value);
+  const headX=hx*BED_X, headZ=hy*BED_Z;
+  const tilts = (mode==='align')? tiltState : [[0,0],[0,0],[0,0],[0,0]];
+  const tr=trace(headX,headZ,tilts);
+  const op=optics(tr.hits);
+
+  // dynamic 3D parts (mirrors stay at nominal centers)
+  const g=geom(), fd=g.fireDir, co=(g.colX===0?-34:34);
+  tube.position.set(BED_X/2,TUBE_Y,0);
+  m1.position.set(g.colX,TUBE_Y,0); m1.rotation.set(0,0,Math.PI/4*fd);
+  m2.position.set(g.colX,RAIL_H,0); m2.rotation.set(Math.PI/4,0,0);
+  backRail.position.set(g.colX,RAIL_H,BED_Z/2);
+  bridge.position.set(BED_X/2,RAIL_H,headZ);
+  m3.position.copy(tr.centers[2]); m3.rotation.set(0,Math.PI/4,0);
+  m4.position.copy(tr.centers[3]); m4.rotation.set(0,0,Math.PI/4*fd);
+  lensHousing.position.set(headX,RAIL_H-26,headZ);
+  nozzle.position.set(headX,RAIL_H-54,headZ);
+  lblTube.position.set(g.tubeOrigin.x - fd*70, TUBE_Y+34, 0);
+  lblM1.position.set(g.colX+co,TUBE_Y+30,0); lblM2.position.set(g.colX+co,RAIL_H+30,0);
+  lblM3.position.set(tr.centers[2].x+co,RAIL_H+30,tr.centers[2].z);
+  lblM4.position.set(headX-10,RAIL_H+34,headZ); lblLens.position.set(headX-34,RAIL_H-30,headZ);
+
+  // beam along mirrors (tube..M4) — the post-lens part is the hourglass below
+  buildBeam(beamGroup, tr.hits.slice(0,5), op.radii.slice(0,5), beamMat, true);
+  buildFocus(tr.land.x, tr.land.z, op);
+  // workpiece slab (top surface at y=0, going down by thickness)
+  slab.scale.set(150, op.thick, 150);
+  slab.position.set(tr.land.x, -op.thick/2, tr.land.z);
+
+  // ghost ideal path (align mode only)
+  ghostGroup.clear();
+  if(mode==='align' && showGhost){
+    const ideal=trace(headX,headZ,[[0,0],[0,0],[0,0],[0,0]]).hits;
+    buildBeam(ghostGroup,ideal,null,ghostMat,false);
+  }
+
+  // readouts
+  if(mode==='optics'){
+    document.getElementById('m-path').textContent=fmt(op.cum[5],0);
+    document.getElementById('m-dia').textContent=fmt(op.diaM4,1);
+    document.getElementById('m-spot').textContent=fmt(op.spotUm,0);
+    document.getElementById('m-pow').textContent=fmt(op.T*100,1);
+    const st=document.getElementById('status');
+    if(op.clipM4>0.05){st.className='status bad';
+      st.innerHTML='⚠ Beam overfilling M4 — '+fmt(op.clipM4*100,1)+'% clipped here. Far-corner cuts will be weak.';}
+    else if(op.clipM4>0.01){st.className='status warn';
+      st.innerHTML='Beam getting large at M4 — '+fmt(op.clipM4*100,1)+'% clipped.';}
+    else{st.className='status good';
+      st.innerHTML='Beam well within M4 aperture ('+fmt(op.clipM4*100,2)+'% clipped).';}
+    drawFootprintOptics(op.diaM4,op.apR*2,op.clipM4);
+    drawSideView(op);
+    document.getElementById('m-top').textContent=fmt(op.wTop*2000,0);
+    document.getElementById('m-bot').textContent=fmt(op.wBot*2000,0);
+    document.getElementById('m-dof').textContent=fmt(2*op.zR,2);
+    document.getElementById('m-dens').textContent=fmt(op.densWaist/1000,1);
+    document.getElementById('m-shift').textContent=(op.focusShift>=0?'+':'')+fmt(op.focusShift,2);
+    document.getElementById('m-act').textContent=(op.foff>=0?'+':'')+fmt(op.foff,2);
+  } else {
+    const dx=tr.land.x-headX, dz=tr.land.z-headZ, off=Math.hypot(dx,dz);
+    const worst=Math.max(...tr.walk);
+    document.getElementById('a-off').textContent=fmt(off,2);
+    document.getElementById('a-walk').textContent=fmt(worst,2);
+    // miss detection: walk-off beyond aperture radius
+    let missMsg=''; for(let i=0;i<4;i++){ if(tr.walk[i]>op.apR){ missMsg='M'+(i+1); break; } }
+    const ast=document.getElementById('a-status');
+    if(missMsg){ast.className='status bad';
+      ast.innerHTML='⛔ Beam misses '+missMsg+' (walk-off '+fmt(Math.max(...tr.walk),1)+' mm &gt; aperture radius '+fmt(op.apR,1)+' mm). No beam reaches the material.';}
+    else if(off>3){ast.className='status bad';
+      ast.innerHTML='Badly misaligned — landing '+fmt(off,2)+' mm off target. Cut starts in the wrong place and corners drift.';}
+    else if(off>0.3){ast.className='status warn';
+      ast.innerHTML='Slightly off — '+fmt(off,2)+' mm from target. Walk the beam toward center.';}
+    else{ast.className='status good';
+      ast.innerHTML='On target ('+fmt(off,2)+' mm). Beam lands where intended.';}
+    drawLanding(fpx,fp.width,fp.height,dx,dz);
+    // tile 0 = material landing (M1 never moves: beam can't walk on the first mirror)
+    drawLanding(mTargets[0].x,mTargets[0].c.width,mTargets[0].c.height,dx,dz);
+    // tiles 1-3 = beam position on M2, M3, M4
+    for(let i=1;i<4;i++){
+      const t=mTargets[i];
+      drawMirrorTarget(t.x,t.c.width,t.c.height,tr.walkUV[i][0],tr.walkUV[i][1],op.apR,op.radii[i+1]);
+    }
+  }
+
+  if(tut.active && mode==='align' && tut.step<STEPS.length) updateTutStatus();
+
+  document.getElementById('hud-pos').textContent=
+    'head X '+fmt(headX,0)+' · Y '+fmt(headZ,0)+' mm · path '+fmt(op.cum[5],0)+' mm'+
+    (mode==='align'?' · off '+fmt(Math.hypot(tr.land.x-headX,tr.land.z-headZ),2)+' mm':'');
+}
+
+function syncLabels(){
+  document.getElementById('sxv').textContent=fmt(parseFloat(sxEl.value)*BED_X,0)+' mm';
+  document.getElementById('syv').textContent=fmt(parseFloat(syEl.value)*BED_Z,0)+' mm';
+  document.getElementById('pwv').textContent=pwEl.value+' W';
+  document.getElementById('d0v').textContent=d0El.value+' mm';
+  document.getElementById('dvv').textContent=dvEl.value+' mrad';
+  document.getElementById('apv').textContent=apEl.value+' mm';
+  document.getElementById('flv').textContent=fmt(parseFloat(flEl.value)/25.4,1)+'″ ('+flEl.value+' mm)';
+  document.querySelectorAll('.lensb').forEach(b=>b.classList.toggle('active',
+    Math.abs(parseFloat(b.dataset.f)-parseFloat(flEl.value))<0.05));
+  document.getElementById('m2v').textContent=m2El.value;
+  document.getElementById('mtv').textContent=mtEl.value+' mm';
+  const fo=parseFloat(foEl.value);
+  document.getElementById('fov').textContent=(fo>0?'+':'')+fo+' mm'+(fo<0?' (in air)':fo===0?' (surface)':'');
+}
+[sxEl,syEl,d0El,dvEl,apEl,flEl,m2El,pwEl,mtEl,foEl].forEach(el=>el.addEventListener('input',()=>{syncLabels();update();}));
+document.querySelectorAll('.corner-btns button[data-x]').forEach(b=>b.addEventListener('click',()=>{
+  sxEl.value=b.dataset.x; syEl.value=b.dataset.y; syncLabels(); update();}));
+document.querySelectorAll('.lensb').forEach(b=>b.addEventListener('click',()=>{
+  flEl.value=b.dataset.f; syncLabels(); update();}));
+
+// mode tabs
+function setMode(m){
+  if(m!=='align' && typeof tut!=='undefined' && tut.active){
+    tut.active=false; document.getElementById('tutcard').classList.add('hidden'); clearTutHighlights();
+  }
+  mode=m; document.body.dataset.mode = (m==='align'?'align':'optics');
+  document.getElementById('mode-optics').classList.toggle('active',m==='optics');
+  document.getElementById('mode-align').classList.toggle('active',m==='align');
+  update();
+}
+document.getElementById('mode-optics').addEventListener('click',()=>setMode('optics'));
+document.getElementById('mode-align').addEventListener('click',()=>setMode('align'));
+
+// align buttons
+document.getElementById('resetAlign').addEventListener('click',()=>{
+  screwState.forEach(s=>{s[0]=0;s[1]=0;s[2]=0;});
+  tiltState.forEach(t=>{t[0]=0;t[1]=0;});
+  syncScrewInputs(); update();
+});
+const ghostBtn=document.getElementById('ghostBtn');
+ghostBtn.addEventListener('click',()=>{showGhost=!showGhost; ghostBtn.classList.toggle('active',showGhost); update();});
+
+// ================= "walk the beam" guided tutorial =================
+// Each step adjusts ONE mirror and watches a DOWNSTREAM target. This works
+// because a mirror's tilt only moves the beam on mirrors AFTER it, so doing
+// them in order (M1->M2->M3->M4) cleanly drives every tilt to zero.
+const STEPS=[
+  {title:'Step 1 / 4 — adjust M1', adjustMi:0, watchTile:1, mi:1, watch:'M2', tol:0.3,
+   instr:'M1 and M2 are fixed in place, so this is a single adjustment. Turn the <b>M1</b> knobs until the beam sits dead-center on the <b>M2</b> tile. M1 aims the beam onto M2.',
+   positions:[{sx:0.5,sy:0.5,label:'M2 spot'}]},
+  {title:'Step 2 / 4 — adjust M2 (walk the Y rail)', adjustMi:1, watchTile:2, mi:2, watch:'M3', tol:0.5,
+   instr:'Make the beam travel parallel to the Y rail. Jog the gantry <b>near</b> and <b>far</b> and watch the <b>M3</b> tile. The near spot barely moves; the far spot reveals the error. Turn <b>M2</b> until the spot is centered at BOTH.',
+   positions:[{sx:0.5,sy:0.0,label:'gantry near'},{sx:0.5,sy:1.0,label:'gantry far'}]},
+  {title:'Step 3 / 4 — adjust M3 (walk the X rail)', adjustMi:2, watchTile:3, mi:3, watch:'M4', tol:0.5,
+   instr:'Same idea along the X rail. Jog the head <b>near</b> and <b>far</b>; turn <b>M3</b> until the spot holds center on the <b>M4</b> tile at both ends.',
+   positions:[{sx:0.0,sy:0.5,label:'head near'},{sx:1.0,sy:0.5,label:'head far'}]},
+  {title:'Step 4 / 4 — adjust M4 (down to the work)', adjustMi:3, watchTile:0, mi:null, watch:'Material', tol:0.4,
+   instr:'Finally, send the beam straight down. Turn <b>M4</b> until it lands on the crosshair in the <b>Material</b> tile, checked at two head positions.',
+   positions:[{sx:0.25,sy:0.25,label:'position A'},{sx:0.8,sy:0.8,label:'position B'}]},
+];
+let tut={active:false, step:0};
+
+function clearTutHighlights(){
+  document.querySelectorAll('.tut-active').forEach(e=>e.classList.remove('tut-active'));
+  document.querySelectorAll('.tut-watch').forEach(e=>e.classList.remove('tut-watch'));
+}
+function startTut(){
+  setMode('align');
+  // knock the Allen screws off true (~±0.9 turns) to create a misalignment to walk out
+  screwState.forEach(s=>{s[0]=(Math.random()*2-1)*0.9; s[1]=(Math.random()*2-1)*0.9; s[2]=(Math.random()*2-1)*0.9;});
+  screwState.forEach((s,i)=>recomputeTilt(i));
+  syncScrewInputs();
+  tut.active=true; tut.step=0; renderTut(); update();
+}
+function exitTut(){
+  tut.active=false; document.getElementById('tutcard').classList.add('hidden');
+  clearTutHighlights(); update();
+}
+function renderTut(){
+  const card=document.getElementById('tutcard'); card.classList.remove('hidden');
+  const next=document.getElementById('tc-next');
+  if(tut.step>=STEPS.length){ // finished
+    document.getElementById('tc-title').textContent='Beam walked in 🎯';
+    document.getElementById('tc-instr').innerHTML='All four mirrors aligned — the beam now lands on center across the whole bed. Drive the head anywhere to confirm, then close this card.';
+    document.getElementById('tc-jogs').innerHTML='';
+    document.getElementById('tc-status').innerHTML='';
+    document.getElementById('tc-prog').textContent='Complete';
+    next.style.display='none'; clearTutHighlights(); return;
+  }
+  next.style.display='';
+  const s=STEPS[tut.step];
+  document.getElementById('tc-title').textContent=s.title;
+  document.getElementById('tc-instr').innerHTML=s.instr;
+  document.getElementById('tc-prog').textContent='Adjusting M'+(s.adjustMi+1)+' · watching '+s.watch;
+  const jh=document.getElementById('tc-jogs'); jh.innerHTML='';
+  s.positions.forEach(p=>{
+    const b=document.createElement('button'); b.textContent='Jog: '+p.label;
+    b.onclick=()=>{sxEl.value=p.sx; syEl.value=p.sy; syncLabels(); update();};
+    jh.appendChild(b);
+  });
+  clearTutHighlights();
+  const blocks=document.querySelectorAll('#mirrorControls .mblock');
+  if(blocks[s.adjustMi]) blocks[s.adjustMi].classList.add('tut-active');
+  if(mTargets[s.watchTile]) mTargets[s.watchTile].c.parentElement.classList.add('tut-watch');
+}
+function updateTutStatus(){
+  const s=STEPS[tut.step];
+  const sh=document.getElementById('tc-status'); sh.innerHTML='';
+  let allok=true;
+  s.positions.forEach(p=>{
+    const tr=trace(p.sx*BED_X,p.sy*BED_Z,tiltState);
+    const off = s.watch==='Material'
+      ? Math.hypot(tr.land.x-p.sx*BED_X, tr.land.z-p.sy*BED_Z)
+      : tr.walk[s.mi];
+    const ok=off<=s.tol; if(!ok) allok=false;
+    sh.insertAdjacentHTML('beforeend',
+      '<div class="tc-line '+(ok?'ok':'bad')+'"><span>'+p.label+'</span><span>'+
+      (ok?'✓ centered':('off '+fmt(off,2)+' mm')) +'</span></div>');
+  });
+  document.getElementById('tc-next').disabled=!allok;
+  document.getElementById('tc-next').textContent=(tut.step>=STEPS.length-1)?'Finish ✓':'Next ▶';
+}
+document.getElementById('startTut').addEventListener('click',startTut);
+document.getElementById('tc-exit').addEventListener('click',exitTut);
+document.getElementById('tc-next').addEventListener('click',()=>{
+  if(tut.step>=STEPS.length-1){ tut.step=STEPS.length; renderTut(); return; }
+  tut.step++; renderTut(); update();
+});
+
+// toggles
+let anim=false; const animBtn=document.getElementById('animBtn');
+animBtn.addEventListener('click',()=>{anim=!anim;animBtn.classList.toggle('active',anim);
+  animBtn.textContent=anim?'⏸ Pause':'▶ Animate cut path';});
+const bwBtn=document.getElementById('beamWidthBtn');
+bwBtn.addEventListener('click',()=>{showBeamWidth=!showBeamWidth;bwBtn.classList.toggle('active',showBeamWidth);update();});
+const tubeSideBtn=document.getElementById('tubeSideBtn');
+function tubeLabel(){tubeSideBtn.textContent = flip ? 'Tube fires: ◀ LEFT' : 'Tube fires: RIGHT ▶';}
+tubeSideBtn.addEventListener('click',()=>{flip=!flip; tubeLabel(); update();});
+tubeLabel();
+
+// loop
+let t=0;
+function loop(){requestAnimationFrame(loop);
+  if(anim){t+=0.012; sxEl.value=(0.5+0.5*Math.sin(t*3)); syEl.value=(0.5+0.5*Math.sin(t*0.5));
+    syncLabels(); update();}
+  renderer.render(scene,camera);
+}
+window.addEventListener('resize',()=>{camera.aspect=view.clientWidth/view.clientHeight;
+  camera.updateProjectionMatrix(); renderer.setSize(view.clientWidth,view.clientHeight);});
+
+buildMirrorControls(); applyCam(); syncLabels(); update(); loop();
+</script>
+</body>
+</html>
